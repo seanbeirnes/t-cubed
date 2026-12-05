@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"strconv"
@@ -27,8 +28,11 @@ type Config struct {
 // Use config.Cleanup() to close the db connection
 func newConfig(ctx context.Context, port int) (*Config, error) {
 	// Load environment variables
+	// On Railway, config comes from real environment variables and there is no .env file.
 	err := godotenv.Load()
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
+		slog.Info("No .env file found, using environment variables")
+	} else if err != nil {
 		slog.Error("Could not load .env file", "error", err)
 	}
 	DEV_MODE := false
