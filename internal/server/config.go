@@ -63,16 +63,10 @@ func newConfig(ctx context.Context, port int) (*Config, error) {
 		return nil, fmt.Errorf("open gin log file: %w", err)
 	}
 
-	// Connect to database
-	config, err := pgxpool.ParseConfig(DATABASE_URL)
+	pool, err := connectDB(ctx, DATABASE_URL)
 	if err != nil {
 		routerLogFile.Close()
-		return nil, fmt.Errorf("parse database URL: %w", err)
-	}
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		routerLogFile.Close()
-		return nil, fmt.Errorf("create database pool: %w", err)
+		return nil, err
 	}
 
 	return &Config{
