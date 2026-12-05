@@ -10,7 +10,7 @@ import (
 	"t-cubed/internal/engine"
 )
 
-func Main() {
+func main() {
 	fmt.Println("Welcome to T-Cubed, the game of Tic-Tac-Toe!")
 	gameStateOptions := &engine.GameStateOptions{
 		Player1Piece: engine.PIECE_X,
