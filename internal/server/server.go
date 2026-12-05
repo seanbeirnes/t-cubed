@@ -25,7 +25,7 @@ func RunServer(port int) {
 	go func() {
 		slog.Info("Starting server...")
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			slog.Error("listen: %s\n", err)
+			slog.Error("Server stopped listening", "error", err)
 		}
 	}()
 
