@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -14,7 +16,7 @@ const (
 	INDEX_HTML = "./static/index.html"
 )
 
-func newRouter(config *Config) *gin.Engine {
+func newRouter(ctx context.Context, config *Config) (*gin.Engine, error) {
 	// Set up server and routes
 	gin.SetMode(config.GIN_MODE)
 	gin.DefaultWriter = io.MultiWriter(os.Stdout, config.routerLogFile)
@@ -22,10 +24,13 @@ func newRouter(config *Config) *gin.Engine {
 	engine := gin.Default()
 	engine.SetTrustedProxies(nil)
 
-	handler := handler.NewHandler(config.DB)
+	handler, err := handler.NewHandler(ctx, config.DB)
+	if err != nil {
+		return nil, fmt.Errorf("create handler: %w", err)
+	}
 	applyRoutes(config, engine, handler)
 
-	return engine
+	return engine, nil
 }
 
 func applyRoutes(config *Config, engine *gin.Engine, handler *handler.Handler) {

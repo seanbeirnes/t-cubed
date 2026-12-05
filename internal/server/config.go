@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"strconv"
@@ -23,7 +25,7 @@ type Config struct {
 
 // Loads environment variables and establishes a db connection
 // Use config.Cleanup() to close the db connection
-func newConfig(port int) *Config {
+func newConfig(ctx context.Context, port int) (*Config, error) {
 	// Load environment variables
 	err := godotenv.Load()
 	if err != nil {
@@ -40,8 +42,7 @@ func newConfig(port int) *Config {
 
 	tmpCorsOrigins := os.Getenv("CORS_ORIGINS")
 	if tmpCorsOrigins == "" {
-		slog.Warn("No CORS_ORIGINS environment variable found. Exiting...")
-		panic(1)
+		return nil, errors.New("CORS_ORIGINS environment variable is not set")
 	}
 	CORS_ORIGINS := strings.Split(tmpCorsOrigins, ", ")
 	GIN_MODE := os.Getenv("GIN_MODE")
@@ -53,27 +54,25 @@ func newConfig(port int) *Config {
 	}
 	DATABASE_URL := os.Getenv("DATABASE_URL")
 	if DATABASE_URL == "" {
-		slog.Error("No DATABASE_URL environment variable found. Exiting...")
-		panic(1)
+		return nil, errors.New("DATABASE_URL environment variable is not set")
 	}
 
 	// Create log file pointers
 	routerLogFile, err := os.OpenFile("logs/requests.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
 	if err != nil {
-		slog.Error("Could not open gin log file", "error", err)
-		panic(1)
+		return nil, fmt.Errorf("open gin log file: %w", err)
 	}
 
 	// Connect to database
 	config, err := pgxpool.ParseConfig(DATABASE_URL)
 	if err != nil {
-		slog.Error("Could not parse database URL", "error", err)
-		panic(1)
+		routerLogFile.Close()
+		return nil, fmt.Errorf("parse database URL: %w", err)
 	}
-	pool, err := pgxpool.NewWithConfig(context.Background(), config)
+	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
-		slog.Error("Could not connect to database", "error", err)
-		panic(1)
+		routerLogFile.Close()
+		return nil, fmt.Errorf("create database pool: %w", err)
 	}
 
 	return &Config{
@@ -83,7 +82,7 @@ func newConfig(port int) *Config {
 		CORS_ORIGINS: CORS_ORIGINS,
 		GIN_MODE: GIN_MODE,
 		DB: pool,
-	}
+	}, nil
 }
 
 func (a *Config) Cleanup() {

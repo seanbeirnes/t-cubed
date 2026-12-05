@@ -2,6 +2,7 @@ package server
 
 import (
 	"os"
+	"fmt"
 	"log/slog"
 	"context"
 	"time"
@@ -11,11 +12,20 @@ import (
 )
 
 
-func RunServer(port int) {
-	config := newConfig(port)
+// RunServer sets up the server on port and serves until SIGINT or SIGTERM.
+// It returns an error if startup fails.
+func RunServer(port int) error {
+	ctx := context.Background()
+	config, err := newConfig(ctx, port)
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
 	defer config.Cleanup()
 
-	router := newRouter(config)
+	router, err := newRouter(ctx, config)
+	if err != nil {
+		return fmt.Errorf("create router: %w", err)
+	}
 	srv := &http.Server{
 		Addr:    ":" + config.PORT,
 		Handler: router,
@@ -43,4 +53,5 @@ func RunServer(port int) {
 	}
 
 	slog.Info("Server exiting...")
+	return nil
 }
