@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -41,6 +42,9 @@ func connectDB(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse database URL: %w", err)
 	}
+	// pgx keeps a connect running after its Ping times out, holding a pool slot
+	// for up to its 2 min default, which would starve later attempts.
+	config.ConnConfig.ConnectTimeout = dbPingTimeout
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, fmt.Errorf("create database pool: %w", err)
@@ -56,6 +60,14 @@ func waitForDB(ctx context.Context, db pinger, policy retryPolicy) error {
 	ctx, cancel := context.WithTimeout(ctx, policy.budget)
 	defer cancel()
 
+	start := time.Now()
+	deadline, _ := ctx.Deadline()
+	var lastErr error
+	giveUp := func(attempt int) error {
+		elapsed := time.Since(start).Round(time.Millisecond)
+		return fmt.Errorf("wait for database: gave up after %d attempts in %s: %w", attempt, elapsed, lastErr)
+	}
+
 	backoff := policy.initialBackoff
 	for attempt := 1; ; attempt++ {
 		err := pingOnce(ctx, db, policy.attemptTimeout)
@@ -65,15 +77,29 @@ func waitForDB(ctx context.Context, db pinger, policy retryPolicy) error {
 			}
 			return nil
 		}
+		// A timed-out attempt only says "context deadline exceeded"; an earlier
+		// dial error is the more useful cause to report.
+		if lastErr == nil || !isContextError(err) {
+			lastErr = err
+		}
+
+		if time.Until(deadline) <= backoff {
+			slog.Warn("Database not ready, giving up", "attempt", attempt, "error", err)
+			return giveUp(attempt)
+		}
 		slog.Warn("Database not ready", "attempt", attempt, "error", err, "retry_in", backoff.String())
 
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("wait for database: gave up after %d attempts in %s: %w", attempt, policy.budget, err)
+			return giveUp(attempt)
 		case <-time.After(backoff):
 		}
 		backoff = min(backoff*2, policy.maxBackoff)
 	}
+}
+
+func isContextError(err error) bool {
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
 }
 
 func pingOnce(ctx context.Context, db pinger, timeout time.Duration) error {
