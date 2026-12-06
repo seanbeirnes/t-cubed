@@ -9,7 +9,6 @@ import (
 
 var errRefused = errors.New("connect: connection refused")
 
-// fakePinger fails its first failures calls with errRefused, then succeeds.
 type fakePinger struct {
 	failures int
 	calls    int

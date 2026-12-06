@@ -16,10 +16,8 @@ func newStatic(root string) gin.HandlerFunc {
 	return static.Serve("/", rootedFileSystem{static.LocalFile(root, false)})
 }
 
-// rootedFileSystem anchors request paths at the root before checking that a
-// file exists. static.LocalFile joins "/../x" onto its root as-is and so checks
-// files outside it, while http.FileServer resolves the same path inside the
-// root. The mismatch let different 404s reveal which files exist on the host.
+// static.LocalFile checks "/../x" outside its root while http.FileServer
+// resolves it inside, so differing 404s revealed which files exist on the host.
 type rootedFileSystem struct {
 	static.ServeFileSystem
 }

@@ -10,8 +10,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// newStaticTestServer serves <tmp>/static and puts secret.txt next to it,
-// outside the served root.
 func newStaticTestServer(t *testing.T) *gin.Engine {
 	t.Helper()
 	dir := t.TempDir()

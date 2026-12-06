@@ -12,8 +12,7 @@ import (
 )
 
 
-// RunServer sets up the server on port and serves until SIGINT or SIGTERM.
-// It returns an error if startup fails.
+// RunServer serves on port until SIGINT or SIGTERM, or returns a startup error.
 func RunServer(port int) error {
 	ctx := context.Background()
 	config, err := newConfig(ctx, port)

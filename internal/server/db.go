@@ -18,7 +18,6 @@ const (
 	dbPingTimeout         = 5 * time.Second
 )
 
-// retryPolicy bounds a retry loop with capped exponential backoff.
 type retryPolicy struct {
 	budget         time.Duration
 	initialBackoff time.Duration
@@ -33,13 +32,10 @@ var dbReadyPolicy = retryPolicy{
 	attemptTimeout: dbPingTimeout,
 }
 
-// pinger is the part of *pgxpool.Pool that waitForDB needs.
 type pinger interface {
 	Ping(ctx context.Context) error
 }
 
-// connectDB creates a connection pool for databaseURL and blocks until the
-// database accepts connections or dbReadyBudget runs out.
 func connectDB(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	config, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
@@ -56,8 +52,6 @@ func connectDB(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// waitForDB pings db until it succeeds, retrying with exponential backoff
-// until policy.budget is spent. The returned error wraps the last ping error.
 func waitForDB(ctx context.Context, db pinger, policy retryPolicy) error {
 	ctx, cancel := context.WithTimeout(ctx, policy.budget)
 	defer cancel()
