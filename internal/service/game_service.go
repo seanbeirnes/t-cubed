@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 
@@ -44,30 +45,27 @@ type MoveEventWithTrace struct {
 	Trace     *NNMoveTrace
 }
 
-func NewGameService(db *pgxpool.Pool) *GameService {
+// NewGameService loads the neural network weights and caches the game types from db.
+func NewGameService(ctx context.Context, db *pgxpool.Pool) (*GameService, error) {
 	neuralNetWeightsFile := "data/weights.json"
 	weightBytes, err := os.ReadFile(neuralNetWeightsFile)
 	if err != nil {
-		slog.Error("Could not read neural network weights file", "error", err)
-		panic(1)
+		return nil, fmt.Errorf("read neural network weights: %w", err)
 	}
 	weights := json.RawMessage(weightBytes)
 
 	repo := repository.New(db)
 
-	ctx := context.Background()
 	gameTypes, err := repo.GetGameTypes(ctx)
-	cachedGameTypesMap := gameTypesFromRepo(&gameTypes)
 	if err != nil {
-		slog.Error("Could not get game types", "error", err)
-		panic(1)
+		return nil, fmt.Errorf("load game types: %w", err)
 	}
+	cachedGameTypesMap := gameTypesFromRepo(&gameTypes)
 	slog.Info("Games types cached", "game_types", cachedGameTypesMap)
 
 	neuralNet, err := ai.LoadNetwork(neuralNetWeightsFile)
 	if err != nil {
-		slog.Error("Could not load neural network", "error", err)
-		panic(1)
+		return nil, fmt.Errorf("load neural network: %w", err)
 	}
 	slog.Info("Loaded neural network", "weights_file", neuralNetWeightsFile)
 
@@ -77,7 +75,7 @@ func NewGameService(db *pgxpool.Pool) *GameService {
 		weights:              weights,
 		cachedGameTypesMap:   cachedGameTypesMap,
 		cachedTraceHachesMap: nil,
-	}
+	}, nil
 }
 
 func (s *GameService) GetWeights() json.RawMessage {
